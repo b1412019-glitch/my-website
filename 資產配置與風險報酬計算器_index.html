@@ -1,0 +1,1192 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>資產配置與風險報酬計算器 — 現代投資組合理論 (MPT)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Font Inter & Noto Sans TC -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', 'Noto Sans TC', system-ui, -apple-system, sans-serif; }
+        .custom-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: #3b82f6;
+            border: 2px solid #ffffff;
+            cursor: pointer;
+            box-shadow: 0 4px 8px -1px rgba(59, 130, 246, 0.6);
+            transition: transform 0.12s ease;
+        }
+        .custom-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+        .custom-slider::-moz-range-thumb {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: #3b82f6;
+            border: 2px solid #ffffff;
+            cursor: pointer;
+            box-shadow: 0 4px 8px -1px rgba(59, 130, 246, 0.6);
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen p-4 md:p-8">
+
+    <!-- 頁首標題區 -->
+    <header class="max-w-7xl mx-auto mb-8 border-b border-slate-800 pb-6">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div>
+                <div class="flex items-center space-x-3 mb-2">
+                    <span class="p-2.5 bg-blue-600/20 text-blue-400 rounded-xl border border-blue-500/30">
+                        <i class="fa-solid fa-chart-line text-xl"></i>
+                    </span>
+                    <h1 class="text-2xl md:text-3xl font-bold bg-gradient-to-r from-blue-400 to-indigo-300 bg-clip-text text-transparent">
+                        資產配置與風險報酬計算器
+                    </h1>
+                </div>
+                <p class="text-slate-400 text-sm">現代投資組合理論 (MPT) 實作 — 有效前緣、資本配置線 (CAL) 與相關係數敏感度分析</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 mr-2 animate-pulse"></span>
+                    即時互動理論模擬
+                </span>
+                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
+                    商用統計學專題版
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主要雙欄版面 -->
+    <main class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8">
+
+        <!-- 左側控制面板 (5 欄) -->
+        <section class="lg:col-span-5 space-y-6">
+            
+            <!-- 1. 動態資產權重配置 -->
+            <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-6 shadow-xl backdrop-blur">
+                <h2 class="text-lg font-semibold text-slate-200 mb-4 flex items-center justify-between">
+                    <span><i class="fa-solid fa-sliders text-blue-400 mr-2"></i>資產權重配置</span>
+                    <span id="preset-badge" class="text-xs px-2.5 py-1 bg-slate-700 text-slate-300 rounded-md font-medium">穩健型 50/50</span>
+                </h2>
+
+                <!-- 權重數字顯示卡 -->
+                <div class="grid grid-cols-2 gap-4 mb-5">
+                    <div class="bg-slate-900/60 p-4 rounded-xl border border-red-500/30">
+                        <div class="text-xs text-red-400 font-medium mb-1">股票權重 (Stock, w_s)</div>
+                        <div class="text-3xl font-bold text-white"><span id="stock-weight-val">50.0</span>%</div>
+                    </div>
+                    <div class="bg-slate-900/60 p-4 rounded-xl border border-emerald-500/30">
+                        <div class="text-xs text-emerald-400 font-medium mb-1">債券權重 (Bond, w_b)</div>
+                        <div class="text-3xl font-bold text-white"><span id="bond-weight-val">50.0</span>%</div>
+                    </div>
+                </div>
+
+                <!-- 權重滑桿 (步進提升至 0.1% 以精準對應理論解) -->
+                <div class="mb-5 space-y-2">
+                    <div class="flex justify-between text-xs text-slate-400">
+                        <span>0% 股 / 100% 債</span>
+                        <span>50% / 50%</span>
+                        <span>100% 股 / 0% 債</span>
+                    </div>
+                    <input type="range" id="stock-slider" aria-label="股票權重百分比" min="0" max="100" step="0.1" value="50" class="w-full h-3 bg-slate-700 rounded-lg appearance-none cursor-pointer custom-slider">
+                </div>
+
+                <!-- 快速投資策略與端點檢核 -->
+                <div class="space-y-3">
+                    <div>
+                        <span class="text-xs text-slate-400 mb-1.5 block font-medium">快速套用投資策略與最佳化組合：</span>
+                        <div class="grid grid-cols-4 gap-2">
+                            <button onclick="setPreset(20, '保守型 20/80')" class="px-2 py-1.5 text-xs bg-slate-700/60 hover:bg-slate-700 text-slate-200 rounded-lg transition border border-slate-600/40">保守 20/80</button>
+                            <button onclick="setPreset(50, '穩健型 50/50')" class="px-2 py-1.5 text-xs bg-slate-700/60 hover:bg-slate-700 text-slate-200 rounded-lg transition border border-slate-600/40">穩健 50/50</button>
+                            <button onclick="setPreset(80, '積極型 80/20')" class="px-2 py-1.5 text-xs bg-slate-700/60 hover:bg-slate-700 text-slate-200 rounded-lg transition border border-slate-600/40">積極 80/20</button>
+                            <button onclick="applyMVP()" class="px-2 py-1.5 text-xs bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 rounded-lg transition border border-amber-500/40 font-semibold">最小風險 MVP</button>
+                        </div>
+                    </div>
+                    <!-- 單一資產端點驗證快捷鍵 (滿足老師核對端點建議) -->
+                    <div class="pt-2 border-t border-slate-700/50 flex items-center justify-between gap-2">
+                        <span class="text-[11px] text-slate-400">端點核對：</span>
+                        <div class="flex gap-2">
+                            <button onclick="setPreset(0, '端點：100% 純債券')" class="px-2.5 py-1 text-[11px] bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-300 rounded border border-emerald-500/30 transition">
+                                純債券端點 (0/100)
+                            </button>
+                            <button onclick="setPreset(100, '端點：100% 純股票')" class="px-2.5 py-1 text-[11px] bg-red-950/60 hover:bg-red-900/60 text-red-300 rounded border border-red-500/30 transition">
+                                純股票端點 (100/0)
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. 預設統計參數調整與來源說明 -->
+            <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-6 shadow-xl backdrop-blur">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-lg font-semibold text-slate-200"><i class="fa-solid fa-gear text-slate-400 mr-2"></i>市場統計參數設定</h2>
+                    <button onclick="resetDefaultParams()" class="text-xs text-blue-400 hover:underline">恢復預設值</button>
+                </div>
+
+                <div class="space-y-4 text-sm">
+                    <!-- 股票參數 -->
+                    <div class="p-3 bg-slate-900/40 rounded-xl border border-slate-700/40 space-y-3">
+                        <div class="font-medium text-red-400 text-xs flex justify-between">
+                            <span>股票市場參數 (Stock)</span>
+                            <span class="text-slate-500">教學假設值（非實證估計）</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label for="input-e-rs" class="text-xs text-slate-400 block mb-1">期望報酬 E(Rs)</label>
+                                <div class="relative">
+                                    <input type="number" id="input-e-rs" value="8.0" step="0.5" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 pr-7 text-slate-100 text-sm focus:outline-none focus:border-red-500">
+                                    <span class="absolute right-3 top-1.5 text-slate-400 text-xs">%</span>
+                                </div>
+                            </div>
+                            <div>
+                                <label for="input-sig-s" class="text-xs text-slate-400 block mb-1">標準差 σs (風險)</label>
+                                <div class="relative">
+                                    <input type="number" id="input-sig-s" value="15.0" step="0.5" min="0" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 pr-7 text-slate-100 text-sm focus:outline-none focus:border-red-500">
+                                    <span class="absolute right-3 top-1.5 text-slate-400 text-xs">%</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 債券參數 -->
+                    <div class="p-3 bg-slate-900/40 rounded-xl border border-slate-700/40 space-y-3">
+                        <div class="font-medium text-emerald-400 text-xs flex justify-between">
+                            <span>債券市場參數 (Bond)</span>
+                            <span class="text-slate-500">教學假設值（非實證估計）</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label for="input-e-rb" class="text-xs text-slate-400 block mb-1">期望報酬 E(Rb)</label>
+                                <div class="relative">
+                                    <input type="number" id="input-e-rb" value="3.0" step="0.5" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 pr-7 text-slate-100 text-sm focus:outline-none focus:border-emerald-500">
+                                    <span class="absolute right-3 top-1.5 text-slate-400 text-xs">%</span>
+                                </div>
+                            </div>
+                            <div>
+                                <label for="input-sig-b" class="text-xs text-slate-400 block mb-1">標準差 σb (風險)</label>
+                                <div class="relative">
+                                    <input type="number" id="input-sig-b" value="5.0" step="0.5" min="0" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 pr-7 text-slate-100 text-sm focus:outline-none focus:border-emerald-500">
+                                    <span class="absolute right-3 top-1.5 text-slate-400 text-xs">%</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 相關係數與無風險利率 -->
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="p-3 bg-slate-900/40 rounded-xl border border-slate-700/40">
+                            <label for="input-r-sb" class="text-xs text-slate-400 block mb-1">股債相關係數 ρsb</label>
+                            <input type="number" id="input-r-sb" value="-0.10" step="0.05" min="-1" max="1" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-slate-100 text-sm focus:outline-none focus:border-blue-500">
+                            <div class="flex gap-1 mt-2">
+                                <button onclick="setCorrelation(-1)" class="flex-1 py-0.5 text-[10px] bg-slate-800 hover:bg-slate-700 text-cyan-300 rounded border border-slate-600/60" title="完全負相關">ρ = -1</button>
+                                <button onclick="setCorrelation(0)" class="flex-1 py-0.5 text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-600/60" title="零相關">ρ = 0</button>
+                                <button onclick="setCorrelation(1)" class="flex-1 py-0.5 text-[10px] bg-slate-800 hover:bg-slate-700 text-rose-300 rounded border border-slate-600/60" title="完全正相關">ρ = +1</button>
+                            </div>
+                        </div>
+                        <div class="p-3 bg-slate-900/40 rounded-xl border border-slate-700/40">
+                            <label for="input-rf" class="text-xs text-slate-400 block mb-1">無風險利率 Rf</label>
+                            <div class="relative">
+                                <input type="number" id="input-rf" value="1.5" step="0.1" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 pr-7 text-slate-100 text-sm focus:outline-none focus:border-blue-500">
+                                <span class="absolute right-3 top-1.5 text-slate-400 text-xs">%</span>
+                            </div>
+                            <p class="text-[10px] text-slate-500 mt-2">教學假設值，可改為最新短期國庫券殖利率</p>
+                        </div>
+                    </div>
+
+                    <!-- 系統防呆與邊界警告提示 -->
+                    <div id="input-warning" class="hidden p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300" role="status"></div>
+
+                    <!-- 預設參數來源與模型假設揭露 (回應評審建議) -->
+                    <div class="p-3 bg-slate-950/60 rounded-xl border border-slate-700/50 text-[11px] text-slate-400 space-y-1">
+                        <div class="font-semibold text-slate-300"><i class="fa-solid fa-book-open text-blue-400 mr-1.5"></i>預設參數來源與假設說明</div>
+                        <p>預設值為教學用的整數化假設（股票 8% / 15%、債券 3% / 5%、ρ = -0.10、Rf = 1.5%），目的是讓量級合理、結果好驗算，並非直接取自某一份統計。歷史對照：美國大型股（SBBI／S&amp;P 500）自 1926 年起年化報酬約 9.8%、標準差約 20%（Ibbotson／Morningstar 資料）；債券概念上對應 Bloomberg US Aggregate 指數（1976 年起回填，2021 年改為現名）。股債相關係數並不穩定，2022 年曾升至約 0.5（Bloomberg 資料，Innovator ETFs 引述），故 -0.10 僅為情境假設。使用者可代入自行查得的最新資料。模型假設：單期、僅以期望報酬、標準差與相關係數描述資產，股票權重限制於 0%～100%（不放空）。</p>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- 右側圖表與分析區 (7 欄) -->
+        <section class="lg:col-span-7 space-y-6">
+
+            <!-- 1. 動態 KPI 指標卡 -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <!-- 期望報酬 -->
+                <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-5 shadow-xl relative overflow-hidden">
+                    <div class="text-xs text-slate-400 font-medium mb-1">組合期望報酬率 E(Rp)</div>
+                    <div class="text-3xl font-bold text-emerald-400" id="kpi-return">5.50%</div>
+                    <div class="text-[11px] text-slate-500 mt-2 flex items-center">
+                        <i class="fa-solid fa-arrow-up-right-dots mr-1"></i> 年化加權預期收益
+                    </div>
+                    <div class="absolute -right-2 -bottom-2 opacity-10 text-emerald-400 text-6xl">
+                        <i class="fa-solid fa-coins"></i>
+                    </div>
+                </div>
+
+                <!-- 組合標準差 -->
+                <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-5 shadow-xl relative overflow-hidden">
+                    <div class="text-xs text-slate-400 font-medium mb-1">組合整體風險 σp (標準差)</div>
+                    <div class="text-3xl font-bold text-amber-400" id="kpi-risk">7.66%</div>
+                    <div class="text-[11px] text-slate-500 mt-2 flex items-center">
+                        <i class="fa-solid fa-wave-square mr-1"></i> 含共變異數分散效果
+                    </div>
+                    <div class="absolute -right-2 -bottom-2 opacity-10 text-amber-400 text-6xl">
+                        <i class="fa-solid fa-shield-halved"></i>
+                    </div>
+                </div>
+
+                <!-- 夏普比率 -->
+                <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-5 shadow-xl relative overflow-hidden">
+                    <div class="text-xs text-slate-400 font-medium mb-1">夏普比率 (Sharpe Ratio)</div>
+                    <div class="text-3xl font-bold text-blue-400" id="kpi-sharpe">0.52</div>
+                    <div class="text-[11px] text-slate-500 mt-2 flex items-center" id="kpi-sharpe-sub">
+                        以無風險利率 1.5% 計算
+                    </div>
+                    <div class="absolute -right-2 -bottom-2 opacity-10 text-blue-400 text-6xl">
+                        <i class="fa-solid fa-scale-balanced"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. 馬可維茲有效前緣與敏感度圖表 -->
+            <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-6 shadow-xl backdrop-blur">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between mb-3 gap-2">
+                    <div>
+                        <h2 class="text-lg font-semibold text-slate-200"><i class="fa-solid fa-circle-nodes text-indigo-400 mr-2"></i>馬可維茲投資組合：有效前緣與敏感度圖</h2>
+                        <p class="text-xs text-slate-400 mt-1">X 軸：風險（標準差 σp）｜Y 軸：期望報酬 E(Rp)｜點擊曲線可選取權重</p>
+                    </div>
+                    <!-- 疊加敏感度曲線開關 -->
+                    <label class="inline-flex items-center cursor-pointer bg-slate-900/80 px-3 py-1.5 rounded-lg border border-slate-700 text-xs text-slate-200 select-none hover:border-cyan-500/50 transition">
+                        <input type="checkbox" id="toggle-sensitivity-curves" checked class="sr-only peer">
+                        <div class="w-8 h-4 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all relative mr-2 peer-checked:bg-cyan-600"></div>
+                        <span>顯示 ρ = -1 / 0 / +1 基準線</span>
+                    </label>
+                </div>
+
+                <!-- 圖例說明 -->
+                <div class="flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] text-slate-300 mb-3 bg-slate-900/40 p-2.5 rounded-xl border border-slate-700/40">
+                    <span><i class="inline-block w-3 h-1 bg-emerald-400 mr-1 align-middle"></i>有效前緣</span>
+                    <span><i class="inline-block w-3 h-1 bg-slate-400 mr-1 align-middle"></i>無效率區域</span>
+                    <span><i class="inline-block w-3 h-1 border-t-2 border-dashed border-cyan-300 mr-1 align-middle"></i>資本配置線 CAL</span>
+                    <span><i class="inline-block w-3 h-3 rounded-full bg-blue-500 mr-1 align-middle"></i>目前配置</span>
+                    <span><i class="inline-block w-3 h-3 rounded-full bg-amber-400 mr-1 align-middle"></i>MVP 最小風險</span>
+                    <span><i class="inline-block w-3 h-3 rounded-full bg-fuchsia-400 mr-1 align-middle"></i>切線組合</span>
+                    <span class="text-teal-300"><i class="inline-block w-3 h-0.5 border-t border-dotted border-teal-300 mr-1 align-middle"></i>ρ=-1 邊界</span>
+                    <span class="text-indigo-300"><i class="inline-block w-3 h-0.5 border-t border-dotted border-indigo-300 mr-1 align-middle"></i>ρ=0 基準</span>
+                    <span class="text-rose-300"><i class="inline-block w-3 h-0.5 border-t border-dotted border-rose-300 mr-1 align-middle"></i>ρ=+1 直線</span>
+                </div>
+
+                <!-- 特殊狀態提醒 (例如兩資產期望報酬相同或負夏普比率) -->
+                <div id="chart-status-banner" class="hidden mb-3 px-3 py-2 rounded-lg bg-indigo-500/10 border border-indigo-500/30 text-xs text-indigo-200"></div>
+
+                <!-- Chart.js 畫布 -->
+                <div class="relative h-80 w-full">
+                    <canvas id="efficientFrontierChart" role="img" aria-label="馬可維茲有效前緣、資本配置線與敏感度圖"></canvas>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-2">註：CAL 在切線組合左側代表持有部分無風險資產；右側延伸段代表以 Rf 借入資金投資切線組合（槓桿），已超出「權重 0%～100%」的不放空假設，僅供理論對照。</p>
+
+                <!-- 理論名詞快速對照卡片 -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4 text-xs">
+                    <div class="bg-slate-900/60 rounded-xl p-3 border border-emerald-500/20">
+                        <div class="text-emerald-300 font-semibold mb-1">有效前緣 Efficient Frontier</div>
+                        <p class="text-slate-400">從 MVP 往較高預期報酬延伸的曲線段。在相同風險下，沒有其他可行組合能提供更高預期報酬。</p>
+                    </div>
+                    <div class="bg-slate-900/60 rounded-xl p-3 border border-slate-500/20">
+                        <div class="text-slate-200 font-semibold mb-1">無效率區域 Inefficient Set</div>
+                        <p class="text-slate-400">MVP 以下的下半支曲線。存在風險相同但預期報酬更高的組合，理性投資人不應選擇此區間。</p>
+                    </div>
+                    <div class="bg-slate-900/60 rounded-xl p-3 border border-cyan-500/20">
+                        <div class="text-cyan-300 font-semibold mb-1">資本配置線 CAL</div>
+                        <p class="text-slate-400">連接無風險利率與切線投資組合的直線，斜率即為最大夏普比率，代表風險資產與無風險資產的最佳混合。</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. 切線投資組合 & 相同權重下相關係數敏感度比較表 -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- 切線投資組合資訊卡 -->
+                <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-5 shadow-xl flex flex-col justify-between">
+                    <div>
+                        <h3 class="text-sm font-semibold text-slate-200 mb-3"><i class="fa-solid fa-crosshairs text-fuchsia-300 mr-2"></i>切線投資組合（Tangency Portfolio）</h3>
+                        <div class="grid grid-cols-3 gap-2 text-center">
+                            <div class="bg-slate-900/70 rounded-lg p-2">
+                                <div class="text-[10px] text-slate-500">股票權重</div>
+                                <div id="tangent-stock" class="text-lg font-bold text-white">--</div>
+                            </div>
+                            <div class="bg-slate-900/70 rounded-lg p-2">
+                                <div class="text-[10px] text-slate-500">預期報酬</div>
+                                <div id="tangent-return" class="text-lg font-bold text-emerald-300">--</div>
+                            </div>
+                            <div class="bg-slate-900/70 rounded-lg p-2">
+                                <div class="text-[10px] text-slate-500">最大夏普</div>
+                                <div id="tangent-sharpe" class="text-lg font-bold text-fuchsia-300">--</div>
+                            </div>
+                        </div>
+                        <p class="text-[11px] text-slate-400 mt-3">在允許的 0% 至 100% 股票權重範圍內，夏普比率最高、與資本配置線 (CAL) 相切的風險資產組合。</p>
+                    </div>
+                    <button onclick="applyTangency()" class="mt-4 w-full rounded-lg border border-fuchsia-500/40 bg-fuchsia-500/15 hover:bg-fuchsia-500/25 text-fuchsia-200 text-xs font-medium py-2 transition">
+                        一鍵套用切線投資組合
+                    </button>
+                </div>
+
+                <!-- 相同權重下的相關係數敏感度比較表 (核心教學驗證表) -->
+                <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-5 shadow-xl flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <h3 class="text-sm font-semibold text-slate-200"><i class="fa-solid fa-table-columns text-cyan-300 mr-2"></i>同權重敏感度對照表</h3>
+                            <span class="text-[11px] px-2 py-0.5 rounded bg-slate-900 text-cyan-300 border border-cyan-500/30" id="sens-weight-label">50% 股 / 50% 債</span>
+                        </div>
+                        <p class="text-[11px] text-slate-400 mb-3">固定目前股債權重與期望報酬，觀察相關係數 ρ 變化對組合風險 σp 的影響：</p>
+                        
+                        <div class="overflow-hidden rounded-xl border border-slate-700/60">
+                            <table class="w-full text-xs text-left">
+                                <thead class="bg-slate-900/90 text-slate-400">
+                                    <tr>
+                                        <th class="py-2 px-3">情境假設</th>
+                                        <th class="py-2 px-2 text-right">組合風險 σp</th>
+                                        <th class="py-2 px-3 text-right">夏普比率</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-700/50 bg-slate-900/40">
+                                    <tr>
+                                        <td class="py-1.5 px-3 text-teal-300 font-medium">ρ = -1.00 (完全負相關)</td>
+                                        <td class="py-1.5 px-2 text-right font-mono text-white" id="sens-risk-neg1">--</td>
+                                        <td class="py-1.5 px-3 text-right font-mono text-teal-300" id="sens-sharpe-neg1">--</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-1.5 px-3 text-indigo-300 font-medium">ρ = 0.00 (零相關)</td>
+                                        <td class="py-1.5 px-2 text-right font-mono text-white" id="sens-risk-zero">--</td>
+                                        <td class="py-1.5 px-3 text-right font-mono text-indigo-300" id="sens-sharpe-zero">--</td>
+                                    </tr>
+                                    <tr class="bg-blue-500/10">
+                                        <td class="py-1.5 px-3 text-blue-300 font-semibold">目前設定 (ρ = <span id="sens-curr-rho">-0.10</span>)</td>
+                                        <td class="py-1.5 px-2 text-right font-mono font-bold text-amber-300" id="sens-risk-curr">--</td>
+                                        <td class="py-1.5 px-3 text-right font-mono font-bold text-blue-300" id="sens-sharpe-curr">--</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-1.5 px-3 text-rose-300 font-medium">ρ = +1.00 (無分散效果)</td>
+                                        <td class="py-1.5 px-2 text-right font-mono text-white" id="sens-risk-pos1">--</td>
+                                        <td class="py-1.5 px-3 text-right font-mono text-rose-300" id="sens-sharpe-pos1">--</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <p class="text-[10px] text-slate-500 mt-2">註：當 ρ = +1 時，組合標準差等於個別標準差的線性加權平均（w_s·σ_s + w_b·σ_b），完全不具風險分散效果。</p>
+                </div>
+            </div>
+
+            <!-- 4. 資產比例圓餅圖與當前組合分析結論 -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- 圓餅圖 -->
+                <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-5 shadow-xl flex flex-col items-center">
+                    <h3 class="text-sm font-semibold text-slate-300 mb-3 w-full text-left"><i class="fa-solid fa-chart-pie text-emerald-400 mr-2"></i>資產持倉比例圖示</h3>
+                    <div class="w-44 h-44 relative">
+                        <canvas id="allocationPieChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- 動態分析結論 -->
+                <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-5 shadow-xl flex flex-col justify-between">
+                    <div>
+                        <h3 class="text-sm font-semibold text-slate-300 mb-3"><i class="fa-solid fa-lightbulb text-amber-400 mr-2"></i>當前組合統計解讀</h3>
+                        <ul class="text-xs space-y-2.5 text-slate-300">
+                            <li class="flex items-start">
+                                <i class="fa-solid fa-check-circle text-emerald-400 mr-2 mt-0.5"></i>
+                                <span id="diversification-text"><strong class="text-white">分散效果：</strong>系統依目前股債相關係數動態判讀。</span>
+                            </li>
+                            <li class="flex items-start">
+                                <i class="fa-solid fa-circle-info text-blue-400 mr-2 mt-0.5"></i>
+                                <span id="mvp-comparison-text">載入中...</span>
+                            </li>
+                            <li class="flex items-start">
+                                <i class="fa-solid fa-shield-cat text-cyan-400 mr-2 mt-0.5"></i>
+                                <span id="risk-reduction-text">相較於完全正相關 (ρ=+1)，目前配置成功降低了 <strong class="text-emerald-300">2.34 個百分點</strong> 的波動度風險。</span>
+                            </li>
+                        </ul>
+                    </div>
+                    <div class="mt-4 p-2.5 bg-slate-900/60 rounded-xl text-[11px] text-slate-400 border border-slate-700/40">
+                        提示：MVP (Minimum Variance Portfolio) 為有效前緣最左側頂點，代表所有可行組合中波動度最小的配置。
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- 底部數學公式與即時驗算區塊 -->
+    <section class="max-w-7xl mx-auto mt-8">
+        <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-6 shadow-xl">
+            <h2 class="text-lg font-semibold text-slate-200 mb-4 flex items-center">
+                <i class="fa-solid fa-square-root-variable text-blue-400 mr-2.5"></i>統計原理與數學算式即時代入驗算
+            </h2>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
+                <!-- 公式 1：期望報酬 -->
+                <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-700/50">
+                    <div class="font-medium text-blue-400 mb-2 flex items-center justify-between">
+                        <span>1. 投資組合期望報酬 E(Rp)</span>
+                        <span class="text-xs text-slate-500">線性加權平均</span>
+                    </div>
+                    <div class="bg-slate-950 p-3 rounded-lg font-mono text-xs text-slate-300 mb-3 overflow-x-auto">
+                        E(Rp) = (w_s × E_Rs) + (w_b × E_Rb)
+                    </div>
+                    <div class="text-xs text-slate-400 space-y-1">
+                        <div>當前數值代入：</div>
+                        <div class="font-mono text-emerald-300" id="math-exp-return-code">
+                            = (50.0% × 8.0%) + (50.0% × 3.0%) = 5.50%
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 公式 2：變異數與標準差 -->
+                <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-700/50">
+                    <div class="font-medium text-amber-400 mb-2 flex items-center justify-between">
+                        <span>2. 投資組合變異數 Var(Rp) 與標準差 σp</span>
+                        <span class="text-xs text-slate-500">包含共變異數項</span>
+                    </div>
+                    <div class="bg-slate-950 p-3 rounded-lg font-mono text-xs text-slate-300 mb-3 overflow-x-auto">
+                        σp² = (w_s² · σ_s²) + (w_b² · σ_b²) + (2 · w_s · w_b · σ_s · σ_b · ρ_sb)
+                    </div>
+                    <div class="text-xs text-slate-400 space-y-1">
+                        <div>當前變異數：<span class="font-mono text-amber-300" id="math-variance-val">0.005875</span></div>
+                        <div>代入各項數值：</div>
+                        <div class="font-mono text-[11px] text-slate-400 break-words" id="math-variance-code"></div>
+                        <div>開根號計算標準差 σp：</div>
+                        <div class="font-mono text-amber-300" id="math-stddev-code">
+                            σp = √0.005875 = 7.66%
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-5 grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                <!-- 公式 3：夏普比率 -->
+                <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-700/50">
+                    <div class="font-medium text-cyan-300 mb-2">3. 夏普比率 Sharpe Ratio</div>
+                    <div class="bg-slate-950 p-3 rounded-lg font-mono text-xs text-slate-300 mb-2">Sharpe = [E(Rp) − Rf] ÷ σp</div>
+                    <div class="font-mono text-xs text-cyan-300 mb-1" id="math-sharpe-code">= (5.50% − 1.50%) ÷ 7.66% = 0.52</div>
+                    <p class="text-xs text-slate-400">衡量每承擔 1% 的總風險波動，能換取多少超過無風險利率的超額報酬。</p>
+                </div>
+
+                <!-- 公式 4：資本配置線 -->
+                <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-700/50">
+                    <div class="font-medium text-fuchsia-300 mb-2">4. 資本配置線 Capital Allocation Line (CAL)</div>
+                    <div class="bg-slate-950 p-3 rounded-lg font-mono text-xs text-slate-300 mb-2">E(Rc) = Rf + [E(RT) − Rf] / σT × σc</div>
+                    <div class="font-mono text-xs text-fuchsia-300 mb-1" id="math-cal-code">E(Rc) = 1.50% + 0.55 × σc</div>
+                    <div class="font-mono text-[11px] text-slate-400 mb-1 break-words" id="math-cal-sub"></div>
+                    <p class="text-xs text-slate-400">CAL 的斜率等於切線投資組合的夏普比率，投資人可依風險偏好沿此直線配置資金。</p>
+                </div>
+            </div>
+            <p class="text-[11px] text-slate-500 mt-4">免責與模型提醒：本工具用於商用統計學與現代投資組合理論教學演示，所有數值皆由均數－變異數公式解析計算（非蒙地卡羅模擬），僅使用期望報酬、標準差與相關係數，預設參數為教學假設值，不構成實際投資建議。</p>
+        </div>
+    </section>
+
+    <!-- 圖表解讀區 -->
+    <section class="max-w-7xl mx-auto mt-8">
+        <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-6 shadow-xl">
+            <h2 class="text-lg font-semibold text-slate-200 mb-1 flex items-center">
+                <i class="fa-solid fa-magnifying-glass-chart text-indigo-400 mr-2.5"></i>圖表解讀：結果為什麼長這樣
+            </h2>
+            <p class="text-xs text-slate-400 mb-4">三張圖分別回答：分散效果有多大、最佳配置在哪裡、波動來自哪些項目。文字會隨參數與權重即時更新。</p>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-700/50 flex flex-col">
+                    <div class="font-medium text-cyan-300 text-sm mb-1"><i class="fa-solid fa-layer-group mr-1.5"></i>1. 風險分散效果（σp 隨股票權重變化）</div>
+                    <div class="relative h-56 w-full"><canvas id="riskByWeightChart" role="img" aria-label="1. 風險分散效果（σp 隨股票權重變化）"></canvas></div>
+                    <p class="text-[11px] text-slate-300 mt-3 leading-relaxed" id="riskByWeightChart-caption"></p>
+                </div>
+                <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-700/50 flex flex-col">
+                    <div class="font-medium text-fuchsia-300 text-sm mb-1"><i class="fa-solid fa-bullseye mr-1.5"></i>2. 夏普比率隨股票權重變化</div>
+                    <div class="relative h-56 w-full"><canvas id="sharpeByWeightChart" role="img" aria-label="2. 夏普比率隨股票權重變化"></canvas></div>
+                    <p class="text-[11px] text-slate-300 mt-3 leading-relaxed" id="sharpeByWeightChart-caption"></p>
+                </div>
+                <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-700/50 flex flex-col">
+                    <div class="font-medium text-amber-300 text-sm mb-1"><i class="fa-solid fa-chart-column mr-1.5"></i>3. 組合變異數來源分解</div>
+                    <div class="relative h-56 w-full"><canvas id="varianceBreakdownChart" role="img" aria-label="3. 組合變異數來源分解"></canvas></div>
+                    <p class="text-[11px] text-slate-300 mt-3 leading-relaxed" id="varianceBreakdownChart-caption"></p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 端點與案例核對區（可重算驗證） -->
+    <section class="max-w-7xl mx-auto mt-8">
+        <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-6 shadow-xl">
+            <h2 class="text-lg font-semibold text-slate-200 mb-1 flex items-center">
+                <i class="fa-solid fa-circle-check text-emerald-400 mr-2.5"></i>端點與案例核對（可自行重算）
+            </h2>
+            <p class="text-xs text-slate-400 mb-4">以下數值由程式即時計算，並與手算閉合式比對；改動任何參數都會同步更新。</p>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
+                <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-700/50">
+                    <div class="font-medium text-cyan-300 mb-1">A. 單一資產端點：與 ρ 無關</div>
+                    <p class="text-slate-400 mb-2" id="verify-endpoint-note"></p>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead class="text-slate-400"><tr><th class="py-1 pr-2">情境</th><th class="py-1 px-2 text-right">0% 股 σp</th><th class="py-1 px-2 text-right">100% 股 σp</th><th class="py-1 pl-2 text-right">核對</th></tr></thead>
+                            <tbody id="verify-endpoints" class="divide-y divide-slate-700/50 font-mono"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-700/50">
+                    <div class="font-medium text-amber-300 mb-1">B. 目前權重下的閉合式核對</div>
+                    <p class="text-slate-400 mb-2" id="verify-closed-note"></p>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead class="text-slate-400"><tr><th class="py-1 pr-2">情境與閉合式</th><th class="py-1 px-2 text-right">手算式</th><th class="py-1 px-2 text-right">程式</th><th class="py-1 pl-2 text-right">核對</th></tr></thead>
+                            <tbody id="verify-closed" class="divide-y divide-slate-700/50 font-mono"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="mt-5 bg-slate-950/60 p-4 rounded-xl border border-slate-700/50 text-xs text-slate-300 space-y-1">
+                <div class="font-medium text-blue-300">C. 固定手算案例（預設參數、股 50% / 債 50%、ρ = -0.10、Rf = 1.5%）</div>
+                <div class="font-mono">E(Rp) = 0.5×8% + 0.5×3% = 5.50%</div>
+                <div class="font-mono">σp² = 0.5²×0.15² + 0.5²×0.05² + 2×0.5×0.5×0.15×0.05×(−0.10) = 0.005625 + 0.000625 − 0.000375 = 0.005875</div>
+                <div class="font-mono">σp = √0.005875 = 7.66%　Sharpe = (5.50% − 1.50%) ÷ 7.66% = 0.52</div>
+                <div class="font-mono">MVP：w_s = (σb² − Cov) ÷ (σs² + σb² − 2Cov) = (0.0025 + 0.00075) ÷ 0.0265 = 12.26%</div>
+                <button onclick="resetDefaultParams()" class="mt-2 px-3 py-1.5 text-xs rounded-lg bg-blue-500/20 hover:bg-blue-500/30 text-blue-200 border border-blue-500/40 transition">套用此案例（恢復預設值並設為 50/50）</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- 頁尾 -->
+    <footer class="max-w-7xl mx-auto mt-8 pt-6 border-t border-slate-800 text-center text-xs text-slate-500">
+        現代投資組合理論互動教學工具 &copy; Modern Portfolio Theory Interactive Learning Tool.
+    </footer>
+
+    <script>
+        // =========================================================================
+        // 現代投資組合理論 (MPT) 核心運算與圖表互動邏輯
+        // =========================================================================
+        const defaults = { eRs: 0.08, sigS: 0.15, eRb: 0.03, sigB: 0.05, rSb: -0.10, rf: 0.015 };
+        let params = { ...defaults };
+        let frontierChart = null;
+        let pieChart = null;
+
+        const $ = (id) => document.getElementById(id);
+        const pct = (v, digits = 2) => `${Number(v).toFixed(digits)}%`;
+        // 風險「差距」以百分點表示，避免與百分比變動混淆
+        const pp = (v, digits = 2) => `${Number(v).toFixed(digits)} 個百分點`;
+        // 夏普比率格式化：零風險且超額報酬為正時為 ∞
+        const fmtS = (v) => Number.isFinite(v) ? v.toFixed(2) : (v > 0 ? '∞' : '-∞');
+
+        /**
+         * 計算給定股票權重與市場參數下的投資組合期望報酬、變異數、標準差與夏普比率
+         * @param {number} stockWeightPct - 股票權重百分比 (0 ~ 100)
+         * @param {object} p - 市場統計參數物件
+         */
+        function calculatePortfolio(stockWeightPct, p = params) {
+            const ws = stockWeightPct / 100;
+            const wb = 1 - ws;
+            const expReturn = ws * p.eRs + wb * p.eRb;
+            const variance = (ws ** 2) * (p.sigS ** 2) + (wb ** 2) * (p.sigB ** 2) + 2 * ws * wb * p.sigS * p.sigB * p.rSb;
+            const safeVar = Math.max(0, variance);
+            // 變異數小於 1e-12（σ < 0.0001%）視為零風險，避免浮點誤差使夏普比率爆炸
+            const riskless = safeVar < 1e-12;
+            const stdDev = riskless ? 0 : Math.sqrt(safeVar);
+            const excess = expReturn - p.rf;
+            const sharpe = riskless
+                ? (excess > 1e-9 ? Infinity : (excess < -1e-9 ? -Infinity : 0))
+                : excess / stdDev;
+            return {
+                stockWeightPct,
+                bondWeightPct: 100 - stockWeightPct,
+                expReturnPct: expReturn * 100,
+                stdDevPct: stdDev * 100,
+                variance: safeVar,
+                riskless,
+                sharpe
+            };
+        }
+
+        /**
+         * 計算最小變異數投資組合 (MVP) 解析解，並限制於無放空 (0% ~ 100%) 區間
+         */
+        function calculateMVP(p = params) {
+            const varS = p.sigS ** 2;
+            const varB = p.sigB ** 2;
+            const cov = p.sigS * p.sigB * p.rSb;
+            const denominator = varS + varB - 2 * cov;
+            let stockW = Math.abs(denominator) > 1e-12 ? (varB - cov) / denominator : 0.5;
+            stockW = Math.max(0, Math.min(1, stockW));
+            return calculatePortfolio(stockW * 100, p);
+        }
+
+        /**
+         * 切線投資組合（最大夏普比率，不放空 0% ~ 100%）：以解析解求內部極值，再與端點、MVP 比較
+         * 若存在零風險且報酬高於 Rf 的組合（如 ρ = -1），標記為無風險套利
+         */
+        function calculateTangency(p = params) {
+            const xs = p.eRs - p.rf;
+            const xb = p.eRb - p.rf;
+            const varS = p.sigS ** 2;
+            const varB = p.sigB ** 2;
+            const cov = p.sigS * p.sigB * p.rSb;
+            const candidates = [0, 100, calculateMVP(p).stockWeightPct];
+            const den = xs * varB + xb * varS - (xs + xb) * cov;
+            if (Math.abs(den) > 1e-14) {
+                const w = (xs * varB - xb * cov) / den;
+                if (w > 0 && w < 1) candidates.push(w * 100);
+            }
+            let best = null;
+            for (const w of candidates) {
+                const c = calculatePortfolio(w, p);
+                if (!best || c.sharpe > best.sharpe) best = c;
+            }
+            return { ...best, arbitrage: best.riskless && best.sharpe === Infinity };
+        }
+
+        /**
+         * 讀取並驗證使用者輸入的市場參數，包含負數標準差與相關係數邊界防呆
+         */
+        function readAndValidateInputs() {
+            const fields = [
+                ['input-e-rs', 'eRs', 8],
+                ['input-sig-s', 'sigS', 15],
+                ['input-e-rb', 'eRb', 3],
+                ['input-sig-b', 'sigB', 5],
+                ['input-r-sb', 'rSb', -0.1],
+                ['input-rf', 'rf', 1.5]
+            ];
+            let warnings = [];
+            for (const [id, key, fallback] of fields) {
+                const raw = $(id).value.trim();
+                let value = raw === '' ? fallback : Number(raw);
+                if (!Number.isFinite(value)) {
+                    value = fallback;
+                    warnings.push(`欄位數值格式無效，已自動還原為預設值 ${fallback}。`);
+                    $(id).value = fallback;
+                }
+                if ((key === 'sigS' || key === 'sigB') && value < 0) {
+                    value = 0;
+                    warnings.push('標準差（風險）不可為負數，已自動調整為 0%。');
+                    $(id).value = '0';
+                }
+                if (key === 'rSb') {
+                    const clamped = Math.max(-1, Math.min(1, value));
+                    if (clamped !== value) {
+                        warnings.push('相關係數 ρ 必須介於 -1 與 +1 之間，已自動修正至有效邊界。');
+                        $(id).value = clamped;
+                    }
+                    value = clamped;
+                }
+                params[key] = value / (['eRs', 'sigS', 'eRb', 'sigB', 'rf'].includes(key) ? 100 : 1);
+            }
+            const warnEl = $('input-warning');
+            warnEl.textContent = warnings.join(' ');
+            warnEl.classList.toggle('hidden', warnings.length === 0);
+        }
+
+        /**
+         * 產生指定相關係數下的完整可行集合曲線資料點（0.5% 步進，並額外納入該 ρ 的 MVP 與指定權重）
+         */
+        function getCurveData(customRho = params.rSb, extraWeights = []) {
+            const customParams = { ...params, rSb: customRho };
+            const weights = [];
+            for (let i = 0; i <= 200; i++) weights.push(i / 2);
+            weights.push(calculateMVP(customParams).stockWeightPct);
+            for (const w of extraWeights) {
+                if (Number.isFinite(w)) weights.push(Math.max(0, Math.min(100, w)));
+            }
+            weights.sort((a, b) => a - b);
+            const unique = weights.filter((w, i) => i === 0 || Math.abs(w - weights[i - 1]) > 1e-9);
+            return unique.map(w => calculatePortfolio(w, customParams));
+        }
+
+        /**
+         * 更新文字解說、敏感度對照表與理論判讀
+         */
+        function updateTheoryAndSensitivity(current, mvp, tangent) {
+            const rho = params.rSb;
+            let explanation;
+            if (rho <= -0.999) {
+                const sumSig = params.sigS + params.sigB;
+                const w0 = sumSig > 0 ? (params.sigB / sumSig) * 100 : 0;
+                const r0 = calculatePortfolio(w0, { ...params, rSb: -1 }).expReturnPct;
+                explanation = `目前為完全負相關 (ρ = -1)。兩資產波動可完全抵銷，股票權重 ${w0.toFixed(1)}% 時組合風險為零。依無套利原則，零風險組合的報酬應等於 Rf；此時其報酬為 ${pct(r0)}，${r0 > params.rf * 100 + 1e-9 ? '高於 Rf，代表存在無風險套利機會（理論極端情境）。' : '不高於 Rf。'}`;
+            }
+            else if (rho < -0.5) explanation = '目前為高度負相關。兩項資產報酬傾向反向變動，能提供極佳的風險分散效果。';
+            else if (rho < 0) explanation = '目前為負相關。股債報酬具備反向互補特性，有效降低投資組合整體波動。';
+            else if (rho === 0) explanation = '目前為零相關 (ρ = 0)。兩項資產無線性連動，仍可透過權重配置降低非系統性波動。';
+            else if (rho < 0.999) explanation = '目前為正相關。股債較常同向漲跌，分散風險的力道較負相關情境弱。';
+            else explanation = '目前為完全正相關 (ρ = +1)。組合風險為兩資產風險的線性加權，完全沒有風險分散效果。';
+
+            $('diversification-text').innerHTML = `<strong class="text-white">分散效果：</strong>${explanation}`;
+
+            // MVP 比較解讀
+            $('mvp-comparison-text').innerHTML = Math.abs(current.stockWeightPct - mvp.stockWeightPct) < 0.15
+                ? `<strong class="text-emerald-400">目前配置即為 MVP 最小風險組合！</strong> 最低波動度為 ${pct(mvp.stdDevPct)}。`
+                : `MVP 的股票權重為 <strong class="text-white">${mvp.stockWeightPct.toFixed(1)}%</strong>（最低風險 ${pct(mvp.stdDevPct)}）。目前配置比 MVP 多承擔了 <strong class="text-amber-300">${pp(Math.max(0, current.stdDevPct - mvp.stdDevPct))}</strong> 波動度。`;
+
+            // 更新同權重敏感度對照表 (ρ = -1, 0, 目前, +1)
+            const w = current.stockWeightPct;
+            const simNeg1 = calculatePortfolio(w, { ...params, rSb: -1 });
+            const simZero = calculatePortfolio(w, { ...params, rSb: 0 });
+            const simPos1 = calculatePortfolio(w, { ...params, rSb: 1 });
+
+            $('sens-weight-label').textContent = `${w.toFixed(1)}% 股 / ${(100 - w).toFixed(1)}% 債`;
+            $('sens-curr-rho').textContent = rho.toFixed(2);
+
+            $('sens-risk-neg1').textContent = pct(simNeg1.stdDevPct);
+            $('sens-sharpe-neg1').textContent = fmtS(simNeg1.sharpe);
+
+            $('sens-risk-zero').textContent = pct(simZero.stdDevPct);
+            $('sens-sharpe-zero').textContent = fmtS(simZero.sharpe);
+
+            $('sens-risk-curr').textContent = pct(current.stdDevPct);
+            $('sens-sharpe-curr').textContent = fmtS(current.sharpe);
+
+            $('sens-risk-pos1').textContent = pct(simPos1.stdDevPct);
+            $('sens-sharpe-pos1').textContent = fmtS(simPos1.sharpe);
+
+            // 風險降低幅度計算 (與 ρ=+1 無分散基準比較)
+            const riskSaved = Math.max(0, simPos1.stdDevPct - current.stdDevPct);
+            $('risk-reduction-text').innerHTML = `在相同權重下，相較於完全正相關 (ρ=+1)，目前組合成功降低了 <strong class="text-emerald-300">${pp(riskSaved)}</strong> 的波動度風險。`;
+
+            // 切線投資組合資訊卡
+            $('tangent-stock').textContent = pct(tangent.stockWeightPct, 1);
+            $('tangent-return').textContent = pct(tangent.expReturnPct);
+            $('tangent-sharpe').textContent = fmtS(tangent.sharpe);
+
+            // 特殊邊界狀態橫幅提示
+            const banner = $('chart-status-banner');
+            const returnGap = Math.abs(params.eRs - params.eRb);
+            if (tangent.arbitrage) {
+                banner.textContent = `教學提示：目前存在零風險組合（股票權重約 ${tangent.stockWeightPct.toFixed(1)}%），其報酬 ${pct(tangent.expReturnPct)} 高於 Rf ${pct(params.rf * 100)}，形成無風險套利，夏普比率趨近無限大，切線組合與 CAL 無定義，故不繪製 CAL。`;
+                banner.classList.remove('hidden');
+            } else if (returnGap < 1e-8) {
+                banner.textContent = '教學提示：目前股票與債券的期望報酬率完全相同，因此所有權重組合皆落在同一水平線上，僅 MVP 最小變異數點具備效率性。';
+                banner.classList.remove('hidden');
+            } else if (tangent.sharpe <= 0) {
+                banner.textContent = '教學提示：目前無風險利率 Rf 高於或等於風險資產組合報酬，導致最大夏普比率 ≤ 0（CAL 向右下方傾斜），實務上代表應全數持有無風險資產。';
+                banner.classList.remove('hidden');
+            } else {
+                banner.classList.add('hidden');
+            }
+        }
+
+        /**
+         * 端點與閉合式核對：以手算公式獨立驗證程式輸出
+         */
+        function updateVerification(current) {
+            const tol = 1e-6;
+            const ok = (a, b) => Math.abs(a - b) < tol;
+            const mark = (good) => good ? '<span class="text-emerald-400">✓ 一致</span>' : '<span class="text-red-400">✗ 不符</span>';
+            const sS = params.sigS * 100, sB = params.sigB * 100;
+
+            $('verify-endpoint-note').textContent =
+                `理論：0% 股（純債）σp = σb = ${pct(sB)}、E = ${pct(params.eRb * 100)}；100% 股（純股）σp = σs = ${pct(sS)}、E = ${pct(params.eRs * 100)}，不論 ρ 為何。`;
+            const rhos = [[-1, 'ρ = -1'], [0, 'ρ = 0'], [params.rSb, `目前 ρ = ${params.rSb.toFixed(2)}`], [1, 'ρ = +1']];
+            $('verify-endpoints').innerHTML = rhos.map(([r, label]) => {
+                const bondEnd = calculatePortfolio(0, { ...params, rSb: r });
+                const stockEnd = calculatePortfolio(100, { ...params, rSb: r });
+                const good = ok(bondEnd.stdDevPct, sB) && ok(stockEnd.stdDevPct, sS)
+                    && ok(bondEnd.expReturnPct, params.eRb * 100) && ok(stockEnd.expReturnPct, params.eRs * 100);
+                return `<tr><td class="py-1 pr-2 font-sans">${label}</td><td class="py-1 px-2 text-right">${pct(bondEnd.stdDevPct)}</td><td class="py-1 px-2 text-right">${pct(stockEnd.stdDevPct)}</td><td class="py-1 pl-2 text-right">${mark(good)}</td></tr>`;
+            }).join('');
+
+            const ws = current.stockWeightPct / 100, wb = current.bondWeightPct / 100;
+            $('verify-closed-note').textContent = `目前權重：股票 ${current.stockWeightPct.toFixed(1)}% / 債券 ${current.bondWeightPct.toFixed(1)}%。`;
+            const closed = [
+                ['ρ = +1：wsσs + wbσb', 1, ws * sS + wb * sB],
+                ['ρ = 0：√(ws²σs² + wb²σb²)', 0, Math.sqrt((ws * sS) ** 2 + (wb * sB) ** 2)],
+                ['ρ = -1：|wsσs − wbσb|', -1, Math.abs(ws * sS - wb * sB)]
+            ];
+            $('verify-closed').innerHTML = closed.map(([label, r, formula]) => {
+                const tool = calculatePortfolio(current.stockWeightPct, { ...params, rSb: r }).stdDevPct;
+                return `<tr><td class="py-1 pr-2 font-sans">${label}</td><td class="py-1 px-2 text-right">${pct(formula)}</td><td class="py-1 px-2 text-right">${pct(tool)}</td><td class="py-1 pl-2 text-right">${mark(ok(formula, tool))}</td></tr>`;
+            }).join('');
+        }
+
+        let riskChart = null, sharpeChart = null, varChart = null;
+
+        function insightOpts(xTitle, yTitle) {
+            const axis = (title, extra = {}) => ({ title: { display: true, text: title, color: '#94a3b8', font: { size: 10 } }, grid: { color: '#334155' }, ticks: { color: '#94a3b8', font: { size: 10 } }, ...extra });
+            return {
+                responsive: true, maintainAspectRatio: false, animation: false,
+                interaction: { mode: 'nearest', intersect: false },
+                scales: { x: axis(xTitle, { type: 'linear', min: 0, max: 100 }), y: axis(yTitle) },
+                plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 10 }, boxWidth: 12 } } }
+            };
+        }
+
+        function initInsightCharts() {
+            const ln = (label, color, dash = []) => ({ label, data: [], showLine: true, borderColor: color, borderWidth: 2, pointRadius: 0, borderDash: dash });
+            const pt = (label, color) => ({ label, data: [], showLine: false, backgroundColor: color, borderColor: '#ffffff', borderWidth: 2, pointRadius: 6 });
+            riskChart = new Chart($('riskByWeightChart').getContext('2d'), { type: 'scatter',
+                data: { datasets: [ln('ρ = -1', '#2dd4bf', [4, 3]), ln('ρ = 0', '#818cf8', [4, 3]), ln('目前 ρ', '#fbbf24'), ln('ρ = +1', '#fb7185', [4, 3]), pt('目前配置', '#3b82f6')] },
+                options: insightOpts('股票權重 (%)', '組合風險 σp (%)') });
+            sharpeChart = new Chart($('sharpeByWeightChart').getContext('2d'), { type: 'scatter',
+                data: { datasets: [ln('夏普比率', '#22d3ee'), pt('目前配置', '#3b82f6'), pt('最大夏普（切點）', '#e879f9')] },
+                options: insightOpts('股票權重 (%)', '夏普比率') });
+            const o = insightOpts('', '變異數貢獻 (%²)');
+            o.scales.x = { grid: { color: '#334155' }, ticks: { color: '#94a3b8', font: { size: 10 } } };
+            o.plugins.legend = { display: false };
+            varChart = new Chart($('varianceBreakdownChart').getContext('2d'), { type: 'bar',
+                data: { labels: ['股票項', '債券項', '共變異數項', '合計 σp²'], datasets: [{ data: [0, 0, 0, 0], backgroundColor: ['#ef4444', '#10b981', '#2dd4bf', '#fbbf24'] }] },
+                options: o });
+        }
+
+        /**
+         * 更新三張解讀圖表與動態說明文字
+         */
+        function updateInsightCharts(current, mvp, tangent) {
+            if (!riskChart) return;
+            const xs = [];
+            for (let w = 0; w <= 100; w += 2) xs.push(w);
+            const rhos = [-1, 0, params.rSb, 1];
+            rhos.forEach((r, i) => {
+                riskChart.data.datasets[i].data = xs.map(w => ({ x: w, y: calculatePortfolio(w, { ...params, rSb: r }).stdDevPct }));
+            });
+            riskChart.data.datasets[4].data = [{ x: current.stockWeightPct, y: current.stdDevPct }];
+            riskChart.update('none');
+
+            sharpeChart.data.datasets[0].data = xs.map(w => ({ x: w, r: calculatePortfolio(w) }))
+                .filter(o => Number.isFinite(o.r.sharpe) && Math.abs(o.r.sharpe) <= 20).map(o => ({ x: o.x, y: o.r.sharpe }));
+            sharpeChart.data.datasets[1].data = Number.isFinite(current.sharpe) ? [{ x: current.stockWeightPct, y: current.sharpe }] : [];
+            sharpeChart.data.datasets[2].data = Number.isFinite(tangent.sharpe) ? [{ x: tangent.stockWeightPct, y: tangent.sharpe }] : [];
+            sharpeChart.update('none');
+
+            const ws = current.stockWeightPct / 100, wb = current.bondWeightPct / 100;
+            const a = ws ** 2 * params.sigS ** 2 * 1e4, b = wb ** 2 * params.sigB ** 2 * 1e4;
+            const c = 2 * ws * wb * params.sigS * params.sigB * params.rSb * 1e4;
+            varChart.data.datasets[0].data = [a, b, c, a + b + c];
+            varChart.update('none');
+
+            // 文字解讀
+            const pos1 = calculatePortfolio(current.stockWeightPct, { ...params, rSb: 1 });
+            const sumSig = params.sigS + params.sigB;
+            const w0 = sumSig > 0 ? (params.sigB / sumSig) * 100 : 0;
+            const mvpNote = mvp.stdDevPct < params.sigB * 100 - 1e-9
+                ? `目前 MVP 風險 ${pct(mvp.stdDevPct)} 低於純債券的 ${pct(params.sigB * 100)}，代表加入約 ${mvp.stockWeightPct.toFixed(1)}% 的高風險股票，整體風險反而下降。`
+                : `目前 MVP 落在端點（風險 ${pct(mvp.stdDevPct)}），此參數下沒有出現「加入股票反而降低風險」的現象。`;
+            $('riskByWeightChart-caption').textContent =
+                `目前權重下，ρ = +1 的風險為 ${pct(pos1.stdDevPct)}，目前 ρ = ${params.rSb.toFixed(2)} 為 ${pct(current.stdDevPct)}，少了 ${pp(Math.max(0, pos1.stdDevPct - current.stdDevPct))}。ρ 越低，曲線越向下凹，分散效果越大；ρ = -1 的曲線在股票權重 ${w0.toFixed(1)}% 處降到 0。${mvpNote}`;
+
+            $('sharpeByWeightChart-caption').textContent = tangent.arbitrage
+                ? '目前存在零風險且報酬高於 Rf 的組合（套利），夏普比率無上限，故圖中不標示最大值。'
+                : `夏普比率在股票權重 ${tangent.stockWeightPct.toFixed(1)}% 最大（${fmtS(tangent.sharpe)}），此點即有效前緣與 CAL 的切點。往左，風險降低但超額報酬減少更多；往右，風險增加的速度快過超額報酬。目前配置的夏普比率為 ${fmtS(current.sharpe)}${Number.isFinite(current.sharpe) ? `，比最大值低 ${(tangent.sharpe - current.sharpe).toFixed(2)}` : ''}。`;
+
+            const total = a + b + c;
+            $('varianceBreakdownChart-caption').textContent =
+                `σp² = 股票項 ${a.toFixed(2)} + 債券項 ${b.toFixed(2)} + 共變異數項 ${c.toFixed(2)} = ${total.toFixed(2)}（單位 %²）。` +
+                (c < -1e-9 ? `共變異數項為負，直接抵銷了 ${Math.abs(c).toFixed(2)} 的變異數，這就是分散效果的來源。`
+                    : c > 1e-9 ? '共變異數項為正，會額外推高整體變異數，分散效果較弱。'
+                    : '共變異數項為 0，兩資產之間沒有線性連動。');
+        }
+
+        /**
+         * 主界面更新控制器
+         */
+        function updateUI() {
+            try {
+                readAndValidateInputs();
+                const sliderVal = Number($('stock-slider').value);
+                const current = calculatePortfolio(sliderVal, params);
+                const mvp = calculateMVP(params);
+                const tangent = calculateTangency(params);
+
+                // 更新權重與 KPI 數字
+                $('stock-weight-val').textContent = current.stockWeightPct.toFixed(1);
+                $('bond-weight-val').textContent = current.bondWeightPct.toFixed(1);
+                $('kpi-return').textContent = pct(current.expReturnPct);
+                $('kpi-risk').textContent = pct(current.stdDevPct);
+                $('kpi-sharpe').textContent = fmtS(current.sharpe);
+                $('kpi-sharpe-sub').textContent = `以無風險利率 ${(params.rf * 100).toFixed(1)}% 計算`;
+
+                // 更新底部算式即時代入
+                $('math-exp-return-code').textContent =
+                    `= (${current.stockWeightPct.toFixed(1)}% × ${(params.eRs * 100).toFixed(1)}%) + (${current.bondWeightPct.toFixed(1)}% × ${(params.eRb * 100).toFixed(1)}%) = ${pct(current.expReturnPct)}`;
+                $('math-variance-val').textContent = current.variance.toFixed(6);
+                {
+                    const ws = current.stockWeightPct / 100, wb = current.bondWeightPct / 100;
+                    $('math-variance-code').textContent =
+                        `= (${ws.toFixed(4)}² × ${params.sigS.toFixed(4)}²) + (${wb.toFixed(4)}² × ${params.sigB.toFixed(4)}²) + 2 × ${ws.toFixed(4)} × ${wb.toFixed(4)} × ${params.sigS.toFixed(4)} × ${params.sigB.toFixed(4)} × (${params.rSb.toFixed(2)})`;
+                }
+                $('math-stddev-code').textContent = `σp = √${current.variance.toFixed(6)} = ${pct(current.stdDevPct)}`;
+                $('math-sharpe-code').textContent =
+                    `= (${pct(current.expReturnPct)} − ${(params.rf * 100).toFixed(1)}%) ÷ ${pct(current.stdDevPct)} = ${fmtS(current.sharpe)}`;
+                if (tangent.arbitrage) {
+                    $('math-cal-code').textContent = 'E(Rc) 無定義（存在無風險套利，斜率趨近 ∞）';
+                    $('math-cal-sub').textContent = '';
+                } else {
+                    $('math-cal-code').textContent =
+                        `E(Rc) = ${(params.rf * 100).toFixed(2)}% + ${fmtS(tangent.sharpe)} × σc`;
+                    $('math-cal-sub').textContent =
+                        `斜率 = (E_T − Rf) ÷ σ_T = (${pct(tangent.expReturnPct)} − ${(params.rf * 100).toFixed(2)}%) ÷ ${pct(tangent.stdDevPct)}`;
+                }
+
+                updateTheoryAndSensitivity(current, mvp, tangent);
+                updateVerification(current);
+                updateCharts(current, mvp, tangent);
+                updateInsightCharts(current, mvp, tangent);
+            } catch (err) {
+                console.error('計算更新發生異常:', err);
+            }
+        }
+
+        /**
+         * 初始化 Chart.js 散佈折線圖與資產比例圓餅圖
+         */
+        function initCharts() {
+            const ctx = $('efficientFrontierChart').getContext('2d');
+            frontierChart = new Chart(ctx, {
+                type: 'scatter',
+                data: {
+                    datasets: [
+                        // 0: 隱藏的可行集合點擊追蹤層
+                        { label: '可行集合', data: [], hidden: true, showLine: true, borderColor: 'rgba(99, 102, 241, 0.25)', borderWidth: 1, pointRadius: 0, order: 8 },
+                        // 1: 無效率區域
+                        { label: '無效率區域', data: [], showLine: true, borderColor: '#94a3b8', borderDash: [5, 5], borderWidth: 2.5, pointRadius: 0, tension: 0, order: 5 },
+                        // 2: 有效前緣
+                        { label: '有效前緣', data: [], showLine: true, borderColor: '#34d399', borderWidth: 3.5, pointRadius: 0, tension: 0, order: 4 },
+                        // 3: 資本配置線 CAL
+                        { label: '資本配置線 CAL', data: [], showLine: true, borderColor: '#67e8f9', borderDash: [7, 5], borderWidth: 2, pointRadius: 0, order: 3 },
+                        // 4: 目前配置點
+                        { label: '目前配置', data: [], backgroundColor: '#3b82f6', borderColor: '#ffffff', borderWidth: 2, pointRadius: 7, pointHoverRadius: 10, order: 1 },
+                        // 5: MVP 點
+                        { label: '最小變異數組合 MVP', data: [], backgroundColor: '#fbbf24', borderColor: '#ffffff', borderWidth: 2, pointRadius: 7, pointHoverRadius: 10, order: 1 },
+                        // 6: 切線組合點
+                        { label: '切線投資組合', data: [], backgroundColor: '#e879f9', borderColor: '#ffffff', borderWidth: 2, pointRadius: 7, pointHoverRadius: 10, order: 1 },
+                        // 7: 無風險資產點
+                        { label: '無風險資產 Rf', data: [], backgroundColor: '#f8fafc', borderColor: '#0f172a', borderWidth: 1.5, pointRadius: 5, order: 2 },
+                        // 8: 敏感度基準線 ρ = -1
+                        { label: '敏感度基準 (ρ = -1)', data: [], showLine: true, borderColor: 'rgba(45, 212, 191, 0.55)', borderDash: [2, 3], borderWidth: 1.5, pointRadius: 0, order: 6 },
+                        // 9: 敏感度基準線 ρ = 0
+                        { label: '敏感度基準 (ρ = 0)', data: [], showLine: true, borderColor: 'rgba(129, 140, 248, 0.55)', borderDash: [2, 3], borderWidth: 1.5, pointRadius: 0, order: 6 },
+                        // 10: 敏感度基準線 ρ = +1
+                        { label: '敏感度基準 (ρ = +1)', data: [], showLine: true, borderColor: 'rgba(251, 113, 133, 0.55)', borderDash: [2, 3], borderWidth: 1.5, pointRadius: 0, order: 6 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'nearest', intersect: false },
+                    onClick: (event) => selectNearestCurvePoint(event),
+                    scales: {
+                        x: {
+                            type: 'linear',
+                            title: { display: true, text: '標準差 σp（總風險 %）', color: '#94a3b8', font: { size: 12 } },
+                            grid: { color: '#334155' },
+                            ticks: { color: '#94a3b8' },
+                            min: 0
+                        },
+                        y: {
+                            title: { display: true, text: '期望報酬 E(Rp)（%）', color: '#94a3b8', font: { size: 12 } },
+                            grid: { color: '#334155' },
+                            ticks: { color: '#94a3b8' }
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                            borderColor: '#475569',
+                            borderWidth: 1,
+                            callbacks: {
+                                label: (c) => {
+                                    const d = c.raw || {};
+                                    const weight = Number.isFinite(d.weight)
+                                        ? `（股票 ${d.weight.toFixed(1)}% / 債券 ${(100 - d.weight).toFixed(1)}%）`
+                                        : '';
+                                    return `${c.dataset.label}：風險 ${c.parsed.x.toFixed(2)}%，報酬 ${c.parsed.y.toFixed(2)}% ${weight}`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            pieChart = new Chart($('allocationPieChart').getContext('2d'), {
+                type: 'doughnut',
+                data: {
+                    labels: ['股票 (Stock)', '債券 (Bond)'],
+                    datasets: [{
+                        data: [50, 50],
+                        backgroundColor: ['#ef4444', '#10b981'],
+                        borderColor: '#1e293b',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { color: '#cbd5e1', font: { size: 11 } }
+                        }
+                    },
+                    cutout: '68%'
+                }
+            });
+        }
+
+        /**
+         * 更新有效前緣圖表與圓餅圖數據
+         */
+        function updateCharts(current, mvp, tangent) {
+            const points = getCurveData(params.rSb, [tangent.stockWeightPct]);
+            const returnGap = params.eRs - params.eRb;
+
+            const efficient = points
+                .filter(pt => Math.abs(returnGap) > 1e-10
+                    ? pt.expReturnPct >= mvp.expReturnPct - 1e-8
+                    : pt.stdDevPct <= mvp.stdDevPct + 1e-8)
+                .map(pt => ({ x: pt.stdDevPct, y: pt.expReturnPct, weight: pt.stockWeightPct }));
+
+            const inefficient = points
+                .filter(pt => !efficient.some(ep => Math.abs(ep.weight - pt.stockWeightPct) < 1e-8))
+                .map(pt => ({ x: pt.stdDevPct, y: pt.expReturnPct, weight: pt.stockWeightPct }));
+
+            // 讓無效率區段與有效前緣在 MVP 處銜接
+            if (inefficient.length) {
+                inefficient.push({ x: mvp.stdDevPct, y: mvp.expReturnPct, weight: mvp.stockWeightPct });
+                inefficient.sort((a, b) => a.weight - b.weight);
+            }
+
+            const feasible = points.map(pt => ({ x: pt.stdDevPct, y: pt.expReturnPct, weight: pt.stockWeightPct }));
+
+            // 計算資本配置線 CAL 延伸端點
+            const rfPct = params.rf * 100;
+            const maxRisk = Math.max(...points.map(p => p.stdDevPct), current.stdDevPct, 1) * 1.08;
+            let cal = [];
+            if (!tangent.arbitrage && Number.isFinite(tangent.sharpe)) {
+                const slope = tangent.sharpe;
+                // 將 CAL 截在圖表合理範圍內，避免斜率極大時壓縮 Y 軸
+                const rets = points.map(p => p.expReturnPct).concat([rfPct, current.expReturnPct]);
+                const hi = Math.max(...rets), lo = Math.min(...rets);
+                const range = (hi - lo) || 1;
+                let xEnd = maxRisk;
+                if (slope > 1e-9) xEnd = Math.min(maxRisk, (hi + 0.12 * range - rfPct) / slope);
+                else if (slope < -1e-9) xEnd = Math.min(maxRisk, (rfPct - (lo - 0.12 * range)) / (-slope));
+                cal = [{ x: 0, y: rfPct }, { x: xEnd, y: rfPct + slope * xEnd }];
+            }
+
+            frontierChart.data.datasets[0].data = feasible;
+            frontierChart.data.datasets[1].data = inefficient;
+            frontierChart.data.datasets[2].data = efficient;
+            frontierChart.data.datasets[3].data = cal;
+            frontierChart.data.datasets[4].data = [{ x: current.stdDevPct, y: current.expReturnPct, weight: current.stockWeightPct }];
+            frontierChart.data.datasets[5].data = [{ x: mvp.stdDevPct, y: mvp.expReturnPct, weight: mvp.stockWeightPct }];
+            frontierChart.data.datasets[6].data = [{ x: tangent.stdDevPct, y: tangent.expReturnPct, weight: tangent.stockWeightPct }];
+            frontierChart.data.datasets[7].data = [{ x: 0, y: params.rf * 100 }];
+
+            // 疊加 ρ = -1, 0, +1 敏感度基準線
+            const showSensitivity = $('toggle-sensitivity-curves').checked;
+            if (showSensitivity) {
+                frontierChart.data.datasets[8].data = getCurveData(-1).map(pt => ({ x: pt.stdDevPct, y: pt.expReturnPct, weight: pt.stockWeightPct }));
+                frontierChart.data.datasets[9].data = getCurveData(0).map(pt => ({ x: pt.stdDevPct, y: pt.expReturnPct, weight: pt.stockWeightPct }));
+                frontierChart.data.datasets[10].data = getCurveData(1).map(pt => ({ x: pt.stdDevPct, y: pt.expReturnPct, weight: pt.stockWeightPct }));
+            } else {
+                frontierChart.data.datasets[8].data = [];
+                frontierChart.data.datasets[9].data = [];
+                frontierChart.data.datasets[10].data = [];
+            }
+
+            frontierChart.update('none');
+
+            pieChart.data.datasets[0].data = [current.stockWeightPct, current.bondWeightPct];
+            pieChart.update('none');
+        }
+
+        /**
+         * 點擊圖表曲線上任一點時，自動帶回對應權重至滑桿
+         */
+        function selectNearestCurvePoint(event) {
+            if (!frontierChart) return;
+            const points = frontierChart.data.datasets[0].data;
+            if (!points.length) return;
+            const xScale = frontierChart.scales.x;
+            const yScale = frontierChart.scales.y;
+            let best = null;
+            let bestDistance = Infinity;
+            for (const point of points) {
+                const dx = xScale.getPixelForValue(point.x) - event.x;
+                const dy = yScale.getPixelForValue(point.y) - event.y;
+                const distance = dx * dx + dy * dy;
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    best = point;
+                }
+            }
+            if (best && bestDistance < 45 * 45) {
+                $('stock-slider').value = best.weight.toFixed(1);
+                $('preset-badge').textContent = '曲線點選配置';
+                updateUI();
+            }
+        }
+
+        // 快捷操作函式
+        function setPreset(stockPct, badgeName) {
+            $('stock-slider').value = Number(stockPct).toFixed(1);
+            $('preset-badge').textContent = badgeName;
+            updateUI();
+        }
+
+        function applyMVP() {
+            const mvp = calculateMVP(params);
+            $('stock-slider').value = mvp.stockWeightPct.toFixed(1);
+            $('preset-badge').textContent = 'MVP 最小風險組合';
+            updateUI();
+        }
+
+        function applyTangency() {
+            const tangent = calculateTangency(params);
+            $('stock-slider').value = tangent.stockWeightPct.toFixed(1);
+            $('preset-badge').textContent = '切線最佳組合';
+            updateUI();
+        }
+
+        function setCorrelation(rhoVal) {
+            $('input-r-sb').value = rhoVal.toFixed(2);
+            updateUI();
+        }
+
+        function resetDefaultParams() {
+            $('input-e-rs').value = '8.0';
+            $('input-sig-s').value = '15.0';
+            $('input-e-rb').value = '3.0';
+            $('input-sig-b').value = '5.0';
+            $('input-r-sb').value = '-0.10';
+            $('input-rf').value = '1.5';
+            $('stock-slider').value = '50.0';
+            $('preset-badge').textContent = '穩健型 50/50';
+            updateUI();
+        }
+
+        // 綁定事件監聽
+        window.addEventListener('load', () => {
+            initCharts();
+            initInsightCharts();
+            updateUI();
+
+            $('stock-slider').addEventListener('input', () => {
+                $('preset-badge').textContent = '自訂配置';
+                updateUI();
+            });
+
+            $('toggle-sensitivity-curves').addEventListener('change', updateUI);
+
+            ['input-e-rs', 'input-sig-s', 'input-e-rb', 'input-sig-b', 'input-r-sb', 'input-rf'].forEach(id => {
+                $(id).addEventListener('input', updateUI);
+                $(id).addEventListener('change', updateUI);
+            });
+        });
+    </script>
+</body>
+</html>
